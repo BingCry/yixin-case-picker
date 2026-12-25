@@ -245,6 +245,44 @@
     .cat-sheet-wrap.open,.cat-sheet-wrap.open .cat-sheet{animation:none}
     .cat-fab{transition:none}
   }
+
+  /* === 2026-12-26 全套美化：粉色流動漸層＋GSAP進場＋3D傾斜（不裝平滑捲動套件、不攔截滾輪） === */
+  body::after{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;
+    background:
+      radial-gradient(26% 20% at 22% 30%, rgba(255,92,138,.30), transparent 70%),
+      radial-gradient(22% 18% at 78% 22%, rgba(255,170,205,.34), transparent 70%),
+      radial-gradient(28% 22% at 66% 78%, rgba(255,120,165,.26), transparent 70%),
+      radial-gradient(20% 16% at 14% 82%, rgba(255,205,226,.36), transparent 70%);
+    filter:blur(28px);animation:bgFlow2 18s ease-in-out infinite alternate}
+  @keyframes bgFlow2{from{transform:translate3d(1.2%,.8%,0) rotate(0deg) scale(1)}
+    to{transform:translate3d(-1.4%,-1%,0) rotate(4deg) scale(1.08)}}
+  @supports((-webkit-background-clip:text) or (background-clip:text)){
+    header h1{background:linear-gradient(92deg,var(--ink) 20%,var(--pink-deep) 78%);
+      -webkit-background-clip:text;background-clip:text;color:transparent}
+  }
+  header h1 .heart{-webkit-text-fill-color:var(--pink);color:var(--pink)}
+  .grid{perspective:1000px}
+  .card{position:relative;transform-style:preserve-3d}
+  .card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+    background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.55),rgba(255,182,213,.18) 42%,transparent 68%);
+    opacity:0;transition:opacity .25s ease}
+  @media(hover:hover) and (pointer:fine){
+    .card.tilting{transition:transform .09s ease-out,box-shadow .28s ease,border-color .15s;will-change:transform}
+    .card.tilting::after{opacity:.5}
+  }
+  .card.gsap-in{transition:box-shadow .28s ease,border-color .15s}
+  .sec-head.gsap-in{transition:none}
+  .lb-imgwrap{perspective:950px;overflow:hidden}
+  .lb-imgwrap img,.lb-imgwrap .lb-textface{transition:transform .18s ease-out;will-change:transform}
+  .lb-imgwrap::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(520px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.42),rgba(255,182,213,.14) 45%,transparent 70%);
+    opacity:var(--glare-o,0);transition:opacity .25s ease}
+  .lb-close,.lb-nav{z-index:4}
+  @media(prefers-reduced-motion:reduce){
+    body::after{animation:none}
+    .card::after,.lb-imgwrap::after{display:none}
+    .lb-imgwrap img,.lb-imgwrap .lb-textface{transition:none}
+  }
 </style>
 </head>
 <body>
@@ -915,6 +953,118 @@ document.getElementById("bottomCopy").addEventListener("click", function(){
   });
 });
 setTab("all");
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(reduce) return;
+
+  /* ---- GSAP 進場（CDN 被擋時自動退回原本 CSS reveal，內容照常顯示） ---- */
+  if(window.gsap){
+    gsap.from("header",{y:-18,opacity:0,duration:.6,ease:"power3.out",clearProps:"transform,opacity"});
+    gsap.from(".toolbar > *",{y:16,opacity:0,duration:.55,stagger:.08,delay:.08,ease:"power3.out",clearProps:"transform,opacity"});
+    gsap.from(".bottombar",{y:26,opacity:0,duration:.55,delay:.22,ease:"power3.out",clearProps:"transform,opacity"});
+    gsap.from(".cat-fab",{scale:.75,opacity:0,duration:.45,delay:.38,ease:"back.out(1.8)",clearProps:"transform,opacity"});
+
+    if("IntersectionObserver" in window){
+      var seen = new WeakSet();
+      var io = new IntersectionObserver(function(entries){
+        var batch = entries.filter(function(en){ return en.isIntersecting; });
+        batch.forEach(function(en,i){
+          io.unobserve(en.target);
+          gsap.fromTo(en.target,
+            {y:28,opacity:0,scale:.965,rotateX:5,transformPerspective:900},
+            {y:0,opacity:1,scale:1,rotateX:0,duration:.55,delay:Math.min(i,7)*.045,ease:"power3.out",
+             clearProps:"transform,opacity",
+             onComplete:function(){ en.target.classList.remove("gsap-in"); }});
+        });
+      },{rootMargin:"0px 0px 120px 0px",threshold:.04});
+
+      function prep(el){
+        if(seen.has(el)) return;
+        seen.add(el);
+        el.classList.remove("reveal","in");
+        el.classList.add("gsap-in");
+        el.style.removeProperty("transition-delay");
+        gsap.set(el,{opacity:0});
+        io.observe(el);
+        /* 保底：4 秒後若已在畫面內卻仍透明，強制顯示，絕不卡住看不到 */
+        setTimeout(function(){
+          if(el.isConnected && getComputedStyle(el).opacity==="0"){
+            var r = el.getBoundingClientRect();
+            if(r.top < window.innerHeight && r.bottom > 0){
+              gsap.to(el,{opacity:1,y:0,duration:.3,clearProps:"transform,opacity",
+                onComplete:function(){ el.classList.remove("gsap-in"); }});
+            }
+          }
+        },4000);
+      }
+      function watch(root){
+        if(root.nodeType!==1) return;
+        if(root.matches && root.matches(".card,.sec-head")) prep(root);
+        if(root.querySelectorAll) root.querySelectorAll(".card,.sec-head").forEach(prep);
+      }
+      watch(document.body);
+      var catalog = document.getElementById("catalog");
+      if(catalog && "MutationObserver" in window){
+        new MutationObserver(function(muts){
+          muts.forEach(function(m){
+            m.addedNodes.forEach(function(n){ watch(n); });
+          });
+        }).observe(catalog,{childList:true,subtree:true});
+      }
+    }
+  }
+
+  /* ---- 3D 傾斜預覽（只限滑鼠/觸控筆，觸控不傾斜、不攔截滾動） ---- */
+  var fine = window.matchMedia && window.matchMedia("(hover:hover) and (pointer:fine)").matches;
+  if(!fine) return;
+  var raf = null, last = null;
+  function clamp(v){ return Math.max(0,Math.min(1,v)); }
+  function apply(o){
+    var r = o.el.getBoundingClientRect();
+    if(!r.width || !r.height) return;
+    var px = clamp((o.x-r.left)/r.width), py = clamp((o.y-r.top)/r.height);
+    o.el.style.setProperty("--mx",(px*100).toFixed(1)+"%");
+    o.el.style.setProperty("--my",(py*100).toFixed(1)+"%");
+    if(o.isLb){
+      var img = o.el.querySelector("img"), face = o.el.querySelector(".lb-textface");
+      var target = (img && img.style.display!=="none") ? img : face;
+      if(target){
+        target.style.transform = "rotateX("+((.5-py)*7).toFixed(2)+"deg) rotateY("+((px-.5)*9).toFixed(2)+"deg) scale(1.015)";
+      }
+      o.el.style.setProperty("--glare-o",".55");
+    }else{
+      o.el.classList.add("tilting");
+      o.el.style.transform = "translateY(-5px) rotateX("+((.5-py)*8).toFixed(2)+"deg) rotateY("+((px-.5)*10).toFixed(2)+"deg)";
+    }
+  }
+  document.addEventListener("pointermove",function(e){
+    if(e.pointerType==="touch" || !e.target.closest) return;
+    var lb = e.target.closest(".lb-imgwrap");
+    var el = lb || e.target.closest(".card");
+    if(!el) return;
+    last = {el:el,x:e.clientX,y:e.clientY,isLb:!!lb};
+    if(raf) return;
+    raf = requestAnimationFrame(function(){ raf=null; if(last) apply(last); });
+  },{passive:true});
+  document.addEventListener("pointerout",function(e){
+    if(!e.target.closest) return;
+    var card = e.target.closest(".card");
+    if(card && !card.contains(e.relatedTarget)){
+      card.classList.remove("tilting");
+      card.style.transform = "";
+    }
+    var lb = e.target.closest(".lb-imgwrap");
+    if(lb && !lb.contains(e.relatedTarget)){
+      lb.style.setProperty("--glare-o","0");
+      lb.querySelectorAll("img,.lb-textface").forEach(function(t){ t.style.transform=""; });
+    }
+  },{passive:true});
+})();
 </script>
 </body>
 </html>
